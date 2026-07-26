@@ -1,0 +1,245 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/@opspulse/prisma-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  DEVELOPER
+}
+
+enum UserStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  INACTIVE
+  UNVERIFIED
+}
+
+enum PlanType {
+  BASIC
+  ADVANCED
+  PRO
+  ENTERPRISE
+}
+
+enum IssueSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IssuePriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum IssueStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum IssueSource {
+  MANUAL
+  GITHUB
+  SDK
+  AI
+}
+
+enum EnvironmentType {
+  PRODUCTION
+  STAGING
+  DEVELOPMENT
+}
+
+model Organization {
+  id        String    @id @default(cuid())
+  name      String
+  plan      PlanType  @default(BASIC)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  users     User[]
+  projects  Project[]
+}
+
+model User {
+  id             String       @id @default(cuid())
+  email          String       @unique
+  passwordHash   String
+  role           Role
+  status         UserStatus   @default(UNVERIFIED)
+  name           String?
+  bio            String?
+  image          String?
+  phoneNumber    String?
+  location       String?
+  githubUrl      String?
+  linkedinUrl    String?
+  skills         String[]
+  orgId          String?
+  organization   Organization? @relation(fields: [orgId], references: [id])
+  projectId      String?
+  project        Project?      @relation("ManagedBy", fields: [projectId], references: [id])
+  teamId         String?
+  team           Team?         @relation("TeamMembers", fields: [teamId], references: [id])
+  
+  emailVerifiedAt DateTime?
+  
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  assignedIssues Issue[]      @relation("AssignedTo")
+  activities     IssueActivity[]
+  comments       IssueComment[]
+  createdProjects Project[]   @relation("CreatedProjects")
+  notifications  Notification[]
+}
+
+model VerificationToken {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   // 'INCIDENT_CREATED', 'ASSIGNMENT', 'COMMENT', 'SLA'
+  title     String
+  message   String
+  link      String?  // e.g., '/dashboard/issues/id'
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+model Project {
+  id                   String       @id @default(cuid())
+  name                 String
+  description          String?
+  techStack            String[]
+  orgId                String
+  organization         Organization @relation(fields: [orgId], references: [id])
+  createdBy            String?
+  creator              User?        @relation("CreatedProjects", fields: [createdBy], references: [id])
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  plan                 PlanType     @default(BASIC)
+  githubRepoUrl        String?
+  githubInstallationId String?
+  sdkApiKey            String?      @unique
+  allowedOrigins       String[]     @default([])
+
+  teams                Team[]
+  issues               Issue[]
+  managers             User[]       @relation("ManagedBy")
+}
+
+model Team {
+  id        String   @id @default(cuid())
+  name      String
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  issues    Issue[]
+  members   User[]   @relation("TeamMembers")
+}
+
+model Issue {
+  id                  String        @id @default(cuid())
+  title               String
+  description         String
+  source              IssueSource   @default(MANUAL)
+  severity            IssueSeverity @default(LOW)
+  priority            IssuePriority? @default(MEDIUM)
+  status              IssueStatus   @default(OPEN)
+ 
+  projectId           String
+  project             Project       @relation(fields: [projectId], references: [id])
+  
+  assignedToId        String?
+  assignedTo          User?         @relation("AssignedTo", fields: [assignedToId], references: [id])
+  
+  teamId              String?
+  team                Team?         @relation(fields: [teamId], references: [id])
+  
+  logs                Json?         
+  
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  acceptedAt          DateTime?
+  resolvedAt          DateTime?
+  
+  responseSlaDeadline DateTime?
+  resolutionSlaDeadline DateTime?
+  responseBreached    Boolean       @default(false)
+  resolutionBreached  Boolean       @default(false)
+
+  environment         EnvironmentType @default(PRODUCTION)
+  rootCause           String?
+  suggestedFixes      String?
+
+  activities          IssueActivity[]
+
+  comments            IssueComment[]
+
+  @@index([projectId, status])
+  @@index([projectId, severity])
+  @@index([createdAt(sort: Desc)])
+}
+
+model IssueActivity {
+  id        String   @id @default(cuid())
+  issueId   String
+  issue     Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  createdAt DateTime @default(now())
+}
+
+model IssueComment {
+  id        String   @id @default(cuid())
+  issueId   String
+  issue     Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  text      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Invite {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  role      String
+  projectId String
+  orgId     String?
+  teamId    String?
+  expiresAt DateTime
+  acceptedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([email, projectId])
+}

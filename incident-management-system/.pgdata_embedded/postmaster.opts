@@ -1,0 +1,1 @@
+/Users/mac/Downloads/Ops_pulse-main/incident-management-system/node_modules/@embedded-postgres/darwin-arm64/native/bin/postgres "-D" "/Users/mac/Downloads/Ops_pulse-main/incident-management-system/.pgdata_embedded" "-p" "5432"
